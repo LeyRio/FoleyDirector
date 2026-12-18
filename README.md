@@ -1,6 +1,6 @@
 # [CVPR 2026 Highlight] FoleyDirector: Fine-Grained Temporal Steering for Video-to-Audio Generation via Structured Scripts
 
-### [[Paper]](https://arxiv.org/pdf/2603.19857) [[Project Page]](https://leyrio.github.io/FoleyDirector_ProjectPage/)
+### [[Paper]](https://arxiv.org/pdf/2603.19857) [[Project Page]](https://leyrio.github.io/FoleyDirector_ProjectPage/) [[Model Weights]](https://huggingface.co/LeyRio/AudioDirector/blob/main/foleydirector.pth)
 
 This repository contains
 checkpoint-driven inference, distributed training, and the data construction
@@ -52,11 +52,14 @@ For a 16 kHz variant, also place `best_netG.pt` under `checkpoints/`.
 
 ## Model Checkpoint
 
-Model weights are not included in this repository. To run the examples,
-place the FoleyDirector checkpoint at the following path.
+Download [`foleydirector.pth`](https://huggingface.co/LeyRio/AudioDirector/blob/main/foleydirector.pth) from Hugging Face
+(8.60 GB). Run the following from the repository root. The auxiliary
+models listed under `DATA_PREFIX` are required separately.
 
-```text
-checkpoints/foleydirector.pth
+```bash
+mkdir -p checkpoints
+curl -fL -C - -o checkpoints/foleydirector.pth \
+  https://huggingface.co/LeyRio/AudioDirector/resolve/main/foleydirector.pth
 ```
 
 This is the 1,200,000-step full-data checkpoint selected by the original
@@ -65,7 +68,7 @@ interleaved RoPE, an eight-slot FGC prompt layout, and FGC pooling. Keep these
 architecture settings unchanged when integrating the checkpoint into another
 inference entry point.
 
-Verify the copied file before use:
+Verify the downloaded file before use:
 
 ```bash
 sha256sum checkpoints/foleydirector.pth
