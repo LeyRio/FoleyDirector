@@ -1,7 +1,3 @@
-"""External feature extractors used by FoleyDirector.
-
-This sub-package is intentionally empty in the open-source skeleton; each
-extractor (CLIP / Synchformer / BigVGAN / audio VAE) should be loaded from
-its own upstream repository under ``${DATA_PREFIX}/checkpoints/...`` as
-configured in ``configs/train.yaml``.
-"""
+# Copyright 2024 Sony Research Inc.
+# Modifications Copyright 2026 ByteDance Ltd. and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0

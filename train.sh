@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
-# Default 8-GPU single-node training entry point for FoleyDirector.
-#
-# Usage:
-#   bash train.sh                     # uses configs/train.yaml as is
-#   bash train.sh exp_id=run0 model=medium_44k batch_size=16
-#
-# All extra arguments are forwarded to Hydra.
+# Copyright 2024 Sony Research Inc.
+# Modifications Copyright 2026 ByteDance Ltd. and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0
 
 set -euo pipefail
 
-export DATA_PREFIX="${DATA_PREFIX:-./data_root}"
-export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
+if [[ $# -lt 2 ]]; then
+  echo "Usage: $0 ASSET_ROOT DATA_ROOT [INITIAL_WEIGHTS] [NUM_GPUS] [HYDRA_OVERRIDES...]" >&2
+  exit 2
+fi
 
-NUM_GPUS="${NUM_GPUS:-8}"
-MASTER_PORT="${MASTER_PORT:-29500}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export DATA_PREFIX="$1"
+export DATA_ROOT="$2"
+WEIGHTS="${3:-}"
+NUM_GPUS="${4:-1}"
+ORIGINAL_ARGC=$#
+if [[ $ORIGINAL_ARGC -ge 4 ]]; then
+  shift 4
+else
+  shift "$ORIGINAL_ARGC"
+fi
 
-torchrun \
-    --standalone \
-    --nproc_per_node="${NUM_GPUS}" \
-    --master_port="${MASTER_PORT}" \
-    train.py "$@"
+cd "$ROOT_DIR"
+ARGS=("$@")
+if [[ -n "$WEIGHTS" ]]; then
+  ARGS+=("weights=$WEIGHTS")
+fi
+torchrun --standalone --nproc_per_node="$NUM_GPUS" train.py "${ARGS[@]}"

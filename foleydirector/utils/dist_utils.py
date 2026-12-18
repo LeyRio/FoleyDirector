@@ -1,11 +1,21 @@
-"""Distributed training helpers."""
+# Copyright 2024 Sony Research Inc.
+# Modifications Copyright 2026 ByteDance Ltd. and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0
 
 import os
+from logging import Logger
 
-local_rank = int(os.environ.get("LOCAL_RANK", 0))
-world_size = int(os.environ.get("WORLD_SIZE", 1))
+from foleydirector.utils.logger import TensorboardLogger
+
+local_rank = int(os.environ['LOCAL_RANK']) if 'LOCAL_RANK' in os.environ else 0
+world_size = int(os.environ['WORLD_SIZE']) if 'WORLD_SIZE' in os.environ else 1
 
 
-def info_if_rank_zero(logger, msg: str) -> None:
+def info_if_rank_zero(logger: Logger, msg: str):
     if local_rank == 0:
         logger.info(msg)
+
+
+def string_if_rank_zero(logger: TensorboardLogger, tag: str, msg: str):
+    if local_rank == 0:
+        logger.log_string(tag, msg)

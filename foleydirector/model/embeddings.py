@@ -1,36 +1,53 @@
-"""Minimal building blocks for the FoleyDirector backbone."""
-
-import math
+# Copyright 2024 Sony Research Inc.
+# Modifications Copyright 2026 ByteDance Ltd. and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0
 
 import torch
 import torch.nn as nn
 
+# https://github.com/facebookresearch/DiT
+
 
 class TimestepEmbedder(nn.Module):
-    """Sinusoidal timestep embedding -> MLP."""
+    """
+    Embeds scalar timesteps into vector representations.
+    """
 
-    def __init__(self, hidden_dim: int, frequency_embedding_size: int = 256, max_period: int = 10_000):
+    def __init__(self, dim, frequency_embedding_size, max_period):
         super().__init__()
-        self.frequency_embedding_size = frequency_embedding_size
-        self.max_period = max_period
         self.mlp = nn.Sequential(
-            nn.Linear(frequency_embedding_size, hidden_dim),
+            nn.Linear(frequency_embedding_size, dim),
             nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim),
+            nn.Linear(dim, dim),
         )
+        self.dim = dim
+        self.max_period = max_period
+        assert dim % 2 == 0, 'dim must be even.'
 
-    @staticmethod
-    def timestep_embedding(t: torch.Tensor, dim: int, max_period: int) -> torch.Tensor:
-        half = dim // 2
-        freqs = torch.exp(
-            -math.log(max_period) * torch.arange(0, half, dtype=torch.float32) / half
-        ).to(t.device)
-        args = t[:, None].float() * freqs[None]
-        emb = torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
-        if dim % 2:
-            emb = torch.cat([emb, torch.zeros_like(emb[:, :1])], dim=-1)
-        return emb
+        with torch.autocast('cuda', enabled=False):
+            self.freqs = nn.Buffer(
+                1.0 / (10000**(torch.arange(0, frequency_embedding_size, 2, dtype=torch.float32) /
+                               frequency_embedding_size)),
+                persistent=False)
+            freq_scale = 10000 / max_period
+            self.freqs = freq_scale * self.freqs
 
-    def forward(self, t: torch.Tensor) -> torch.Tensor:
-        emb = self.timestep_embedding(t, self.frequency_embedding_size, self.max_period)
-        return self.mlp(emb)
+    def timestep_embedding(self, t):
+        """
+        Create sinusoidal timestep embeddings.
+        :param t: a 1-D Tensor of N indices, one per batch element.
+                          These may be fractional.
+        :param dim: the dimension of the output.
+        :param max_period: controls the minimum frequency of the embeddings.
+        :return: an (N, D) Tensor of positional embeddings.
+        """
+        # https://github.com/openai/glide-text2im/blob/main/glide_text2im/nn.py
+
+        args = t[:, None].float() * self.freqs[None]
+        embedding = torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
+        return embedding
+
+    def forward(self, t):
+        t_freq = self.timestep_embedding(t).to(t.dtype)
+        t_emb = self.mlp(t_freq)
+        return t_emb

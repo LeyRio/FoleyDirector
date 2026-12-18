@@ -1,11 +1,3 @@
-from foleydirector.utils.dist_utils import info_if_rank_zero, local_rank, world_size
-from foleydirector.utils.logger import TensorboardLogger
-from foleydirector.utils.rope import compute_rope_rotations
-
-__all__ = [
-    "info_if_rank_zero",
-    "local_rank",
-    "world_size",
-    "TensorboardLogger",
-    "compute_rope_rotations",
-]
+# Copyright 2024 Sony Research Inc.
+# Modifications Copyright 2026 ByteDance Ltd. and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0

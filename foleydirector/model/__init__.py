@@ -1,9 +1,3 @@
-from foleydirector.model.networks import FoleyDirectorNet
-from foleydirector.model.sequence_config import CONFIG_16K, CONFIG_44K, SequenceConfig
-
-__all__ = [
-    "FoleyDirectorNet",
-    "CONFIG_16K",
-    "CONFIG_44K",
-    "SequenceConfig",
-]
+# Copyright 2024 Sony Research Inc.
+# Modifications Copyright 2026 ByteDance Ltd. and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0

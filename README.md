@@ -1,134 +1,179 @@
-
-# [ CVPR2026 Highlight] FoleyDirector: Fine-Grained Temporal Steering for Video-to-Audio Generation via Structured Scripts
+# [CVPR 2026 Highlight] FoleyDirector: Fine-Grained Temporal Steering for Video-to-Audio Generation via Structured Scripts
 
 ### [[Paper]](https://arxiv.org/pdf/2603.19857) [[Project Page]](https://leyrio.github.io/FoleyDirector_ProjectPage/)
 
-## 🔥 News
-- **2026-02-21**: Our paper has been accepted by **CVPR 2026**.
+This repository contains
+checkpoint-driven inference, distributed training, and the data construction
+pipeline required by training.
 
+The model renders the visual/global track and event-local text tracks
+independently. At every transformer stage, the rendered tracks are fused over
+eight temporal slots using the weights in the request. This is the executable
+form of the dual-track rendering and fusion path used by FreeAudio.
 
-## ✅ To Do List
-- [x] Project Page
-- [x] Training scaffolding
-- [ ] Inference Code (Coming Soon)
-- [ ] DirectorBench Benchmark (Coming Soon)
-- [ ] Data Pipeline (Coming Soon)
+## Install
 
-
-## 📦 Repository Layout
-
-```text
-FoleyDirector/
-├── train.py                      # multi-GPU training entry-point
-├── train.sh                      # torchrun launcher (8 GPUs by default)
-├── requirements.txt
-├── configs/
-│   ├── train.yaml                # main training config
-│   ├── eval.yaml                 # inference / evaluation config
-│   ├── data/
-│   │   └── vggsound_director.yaml
-│   └── eval_data/
-│       └── directorbench.yaml
-└── foleydirector/
-    ├── data/                     # datasets + STS annotation loaders
-    ├── ext/                      # external feature extractors (CLIP / VAE / vocoder)
-    ├── model/
-    │   ├── networks.py           # FoleyDirectorNet (DiT backbone + STS adapter)
-    │   ├── transformer_layers.py # Joint / Single / Final blocks (SG-TFM hooks)
-    │   ├── embeddings.py         # timestep / positional embeddings
-    │   ├── low_level.py          # ChannelLastConv1d / MLP / ConvMLP
-    │   └── sequence_config.py    # 16k / 44k sequence-length presets
-    ├── utils/
-    │   ├── rope.py               # rotary positional embeddings (incl. interleaved RoPE)
-    │   ├── dist_utils.py         # local_rank / world_size helpers
-    │   └── logger.py             # rank-aware Tensorboard logger
-    ├── runner.py                 # train / val / inference orchestration
-    ├── sample.py                 # standalone sampler entry-point
-    └── eval_utils.py             # FD / KL / IB / DeSync metric stubs
-```
-
-## 🛠 Installation
+Python 3.10 or newer and a CUDA-enabled PyTorch installation are required.
 
 ```bash
-git clone https://github.com/<your-account>/FoleyDirector.git
-cd FoleyDirector
-
-conda create -n foleydirector python=3.10 -y
-conda activate foleydirector
-
-pip install -r requirements.txt
-pip install -e .                  # optional: register the foleydirector package
+pip install torch torchvision torchaudio
+pip install -e .
+chmod +x infer.sh
+chmod +x train.sh prepare_data.sh
 ```
 
-## 📁 Data & checkpoint layout
+Install optional dependencies when using the Muon optimizer or the MMAudio
+evaluation pipeline:
 
-All paths in `configs/*.yaml` are resolved relative to the environment variable
-`DATA_PREFIX` (default: `./data_root`):
+```bash
+pip install -e ".[muon]"
+pip install -e ".[evaluation]"
+```
+
+The `evaluation` extra installs the public
+[av-benchmark](https://github.com/hkchengrex/av-benchmark) package. To install
+all optional components, use `pip install -e ".[evaluation,muon]"`.
+
+`DATA_PREFIX` must point to the auxiliary model root:
 
 ```text
 $DATA_PREFIX/
 ├── checkpoints/
-│   ├── DFN5B-CLIP-ViT-H-14-384/          # open_clip text encoder
-│   ├── ViT-H-14-378-quickgelu__dfn5b/    # tokenizer
-│   ├── v1-44.pth                         # 44 kHz audio VAE
-│   ├── best_netG.pt                      # BigVGAN vocoder
-│   ├── synchformer_state_dict.pth        # video sync encoder
-│   └── mmaudio_medium_44k.pth            # (optional) initialization weights
-├── datasets/
-│   ├── director_sound/
-│   │   ├── train.tsv
-│   │   ├── memmap/                       # extracted audio / video / text features
-│   │   └── sts_annotations.json          # Structured Temporal Scripts
-│   ├── VGGSound/
-│   ├── VGGSound-Director/
-│   └── directorbench/
-└── train_output/                         # Hydra run dir (logs + checkpoints)
+│   ├── v1-44.pth
+│   ├── empty_string.pth
+│   └── synchformer_state_dict.pth
+└── ckpt/
+    ├── DFN5B-CLIP-ViT-H-14-384/
+    ├── ViT-H-14-378-quickgelu__dfn5b/
+    └── bigvgan_v2_44khz_128band_512x/
 ```
 
-## 🚂 Training
+For a 16 kHz variant, also place `best_netG.pt` under `checkpoints/`.
 
-### Quick start
+## Model Checkpoint
+
+Model weights are not included in this repository. To run the examples,
+place the FoleyDirector checkpoint at the following path.
+
+```text
+checkpoints/foleydirector.pth
+```
+
+This is the 1,200,000-step full-data checkpoint selected by the original
+FreeAudio inference workflow. It was trained with delayed fusion,
+interleaved RoPE, an eight-slot FGC prompt layout, and FGC pooling. Keep these
+architecture settings unchanged when integrating the checkpoint into another
+inference entry point.
+
+Verify the copied file before use:
 
 ```bash
-export DATA_PREFIX=/path/to/your/data_root
-bash train.sh exp_id=foleydirector_run0
+sha256sum checkpoints/foleydirector.pth
 ```
 
-This launches 8-GPU `torchrun` training with `configs/train.yaml`. All Hydra
-overrides are forwarded:
+Expected SHA-256:
+`56d186e667ab17ee04ce6898fc6235e930ef57f08d69cb856c450e58402d7464`.
+
+## Run
 
 ```bash
-bash train.sh \
-    exp_id=foleydirector_large \
-    model=large_44k \
-    batch_size=32 \
-    num_iterations=400_000 \
-    interleaved_rope=True \
-    fgc_pt=10 \
-    v2_ratio=0.0
+./infer.sh \
+  checkpoints/foleydirector.pth \
+  /path/to/video.mp4 \
+  example_tracks.json \
+  ./output \
+  /path/to/data_root
 ```
 
-To run on fewer GPUs, set `NUM_GPUS`:
+The checkpoint may be either a raw state dict or a training checkpoint with a
+top-level `weights` field.
+The default architecture is `medium_44k`; set `MODEL_VARIANT` before invoking
+the script when using another released variant.
+
+Each track has one global prompt, eight event labels, and eight non-negative
+mix weights. Weights are normalized across tracks independently for every
+slot. See `example_tracks.json`.
+
+Outputs:
+
+```text
+output/<video-name>.flac
+output/<video-name>.mp4
+```
+
+Use `python infer.py --help` for sampling and precision options.
+
+## Build Training Data
+
+The source manifest is a tab-separated file with `id` and `label` columns.
+Each ID maps to `<VIDEO_DIR>/<id>.mp4`. The event input is JSON Lines:
+
+```json
+{"id":"case_001","events":[{"start":0.2,"end":1.1,"label":"footstep","loudness":"soft","timbre":"wooden"}]}
+```
+
+Build the aligned TensorDict memmap and eight-slot FGC annotations:
 
 ```bash
-NUM_GPUS=4 bash train.sh exp_id=four_gpu_run
+./prepare_data.sh \
+  /path/to/assets \
+  /path/to/videos \
+  /path/to/manifest.tsv \
+  /path/to/events.jsonl \
+  /path/to/training_data \
+  8
 ```
 
-### Key training-time knobs
+The working shard directory must be empty. This prevents stale shards from a
+previous extraction from entering the final memmap.
 
-| Config key                | Description                                                                |
-| ------------------------- | -------------------------------------------------------------------------- |
-| `model`                   | `small_16k`, `medium_44k`, `large_44k` backbone preset                     |
-| `weights`                 | path to a pretrained MMAudio / FoleyDirector checkpoint (resume-from-init) |
-| `checkpoint`              | path to a full `(model, optim)` checkpoint (resume-from-state)             |
-| `train_full`              | `False` = freeze base DiT, train only STS adapter + fusion modules         |
-| `sep_fgc`                 | enable the separate **Script-Guided Temporal Fusion** stream               |
-| `interleaved_rope`        | enable **Interleaved RoPE** between audio and visual / script tokens       |
-| `fgc_pt`                  | number of script tokens per segment (8 segments → `8 * fgc_pt` total)      |
-| `v2_ratio`                | probability of using variable-duration STS during training                 |
-| `cfg_strength`            | classifier-free guidance scale used at sampling time                       |
-| `sampling.num_steps`      | denoising steps (default 25, Euler)                                        |
+## Train
 
+Launch one process per GPU. The optional third argument initializes from raw
+weights or from the `weights` field of a training checkpoint.
+
+```bash
+./train.sh /path/to/assets /path/to/training_data /path/to/initial.pth 8
+```
+
+Resume an optimizer checkpoint without initial weights:
+
+```bash
+./train.sh /path/to/assets /path/to/training_data "" 8 \
+  checkpoint=/path/to/foleydirector_ckpt_last.pth
+```
+
+Hydra overrides may be appended to either command. Training outputs default to
+`./train_output/foleydirector`; set `OUTPUT_ROOT` to relocate them.
+
+## Source Layout
+
+```text
+infer.sh
+infer.py
+train.sh
+train.py
+prepare_data.sh
+data_pipeline/
+example_tracks.json
+foleydirector/
+configs/train.yaml
+pyproject.toml
+requirements.txt
+LICENSE
+NOTICE
+THIRD_PARTY_LICENSES.md
+```
+
+The internal `MMAudio` class name is retained for checkpoint compatibility.
+
+## License
+
+FoleyDirector is distributed under the Apache License 2.0. It includes
+software originally released by Sony Research Inc. under the MIT License and
+other third-party components under their respective terms. See
+[`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE), and
+[`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
 
 ## 🏫 About us
 Thank you for your interest in this project. The project is supervised by the
